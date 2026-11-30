@@ -7,6 +7,7 @@ import { backupDatabase } from './db/backup.ts';
 import { parseTargets, runExternalBackup, type ExternalConfig } from './db/externalBackup.ts';
 import { seedIfEmpty } from './db/seed.ts';
 import { buildApp } from './app.ts';
+import { parseHosts } from './requestGuard.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Saját változónév: a PORT-ot más eszközök (pl. előnézet-indítók) is beállíthatják.
@@ -31,7 +32,13 @@ const backup = migrationBackup ?? backupDatabase(db, backupConfig.dir, backupCon
 
 const production = process.env.NODE_ENV === 'production';
 const info = { version: process.env.KERT_VERZIO || 'fejlesztői', environment: process.env.KERT_KORNYEZET || undefined };
-const app = buildApp({ db, backup: backupConfig, info, clientDir: production ? join(ROOT, 'dist', 'client') : undefined });
+const app = buildApp({
+  db,
+  backup: backupConfig,
+  info,
+  clientDir: production ? join(ROOT, 'dist', 'client') : undefined,
+  allowedHosts: parseHosts(process.env.KERT_HOSTS),
+});
 
 try {
   await app.listen({ port: PORT, host: '0.0.0.0' });
