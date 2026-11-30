@@ -2,6 +2,11 @@
 
 A felületen látható változások, a legújabb elöl. A részletes fejlesztési előzmény a git logban van, a tervezési döntések a [design dokumentumban](docs/specs/2026-09-30-kerttervezo-design.md).
 
+## 2026-11-30 – Védelem idegen weboldalak ellen
+
+- **A Kerttervező csak otthoni hálózati címen nyílik meg:** IP-címmel, a `.local`, `.lan`, `.home` végű vagy pont nélküli géppel. Más néven „Ismeretlen címre érkezett kérés” üzenet jelenik meg; további nevek a `KERT_HOSTS` környezeti változóval engedélyezhetők.
+- **Más weboldal nem módosíthatja az adatokat** a böngészőn keresztül: az ilyen kérést a szerver elutasítja.
+
 ## 2026-11-24 – Külső mentés
 
 - **Napi mentés a szerveren kívülre:** az éles példány naponta, hajnali 3 után a 4 TB-os lemezre és a Dropboxba is ment (30 napi és 12 havi másolat).

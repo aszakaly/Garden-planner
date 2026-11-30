@@ -35,7 +35,7 @@ npm run kiadas:eles -- 1.2.0      # kiadás élesre (csak a teszten már futott 
 - Saját kipróbáláshoz a `dev:uitest` példányt használd: a `.claude/launch.json`-ban `kerttervezo-uitest` néven, a `data/uitest.db` adatbázissal.
 - Az e2e teszt mindig a `data/e2e/` mappát használja.
 
-A szerver a `KERT_PORT` és a `KERT_DB` környezeti változóból olvassa a portot és az adatbázist. Indításkor automatikus mentést készít az adatbázis melletti `backups/` mappába (legfeljebb 6 óránként, az utolsó 30 marad meg). Ha a `KERT_KULSO_MENTES` (`név=mappa,…`) meg van adva, a `db/externalBackup.ts` naponta, 03:00 után a célokra is ment (`napi/`, `havi/`, 30+12 megőrzés); csak jelölőfájllal (`.kerttervezo-mentes-cel`) rendelkező célra ír, az állapot az adatbázis melletti `kulso-mentes.json`-ban.
+A szerver a `KERT_PORT` és a `KERT_DB` környezeti változóból olvassa a portot és az adatbázist. A `requestGuard.ts` csak otthoni hálózati címre érkező kérést fogad (IP, localhost, pont nélküli, `.local`/`.lan`/`.home`/`.home.arpa`/`.internal` név, további nevek: `KERT_HOSTS`), írásnál pedig az `Origin`-nek egyeznie kell a Host-tal. Indításkor automatikus mentést készít az adatbázis melletti `backups/` mappába (legfeljebb 6 óránként, az utolsó 30 marad meg). Ha a `KERT_KULSO_MENTES` (`név=mappa,…`) meg van adva, a `db/externalBackup.ts` naponta, 03:00 után a célokra is ment (`napi/`, `havi/`, 30+12 megőrzés); csak jelölőfájllal (`.kerttervezo-mentes-cel`) rendelkező célra ír, az állapot az adatbázis melletti `kulso-mentes.json`-ban.
 
 Az e2e teszt alapból a gépre telepített Chrome-ot használja (`channel: 'chrome'`); `PW_CHANNEL=chromium` esetén a Playwright saját böngészőjét.
 

@@ -22,9 +22,11 @@ export interface AppOptions {
   logger?: boolean;
   /** A futó verzió és a példány neve (pl. „teszt”); a /api/health adja vissza */
   info?: { version: string; environment?: string };
+  /** A beépített otthoni címeken túl elfogadott gépnevek (KERT_HOSTS) */
+  allowedHosts?: string[];
 }
 
-export function buildApp({ db, clientDir, backup, logger = false, info = { version: 'fejlesztői' } }: AppOptions): FastifyInstance {
+export function buildApp({ db, clientDir, backup, logger = false, info = { version: 'fejlesztői' }, allowedHosts = [] }: AppOptions): FastifyInstance {
   const app = Fastify({ logger });
 
   app.setErrorHandler((err, _req, reply) => {
@@ -40,7 +42,7 @@ export function buildApp({ db, clientDir, backup, logger = false, info = { versi
   });
 
   app.addHook('onRequest', async (req, reply) => {
-    const reason = rejectReason(req.method, req.headers.host, req.headers.origin);
+    const reason = rejectReason(req.method, req.headers.host, req.headers.origin, allowedHosts);
     if (reason) return reply.status(403).send({ error: reason });
   });
 
