@@ -18,6 +18,7 @@ export default defineConfig({
     // Telefonról a Mac Bonjour-nevén (<gépnév>.local) is elérhető legyen, ne csak IP-címen; bármilyen gépnévvel működik
     allowedHosts: ['.local'],
     // Az API portja a szerverével azonos környezeti változóból jön (homokozóhoz)
-    proxy: { '/api': `http://localhost:${process.env.KERT_PORT ?? 4321}` },
+    // Az eredeti Host fejléc megmarad, így a szerver kérésvédelme (Host és Origin egyezése) fejlesztéskor is átengedi
+    proxy: { '/api': { target: `http://localhost:${process.env.KERT_PORT ?? 4321}`, changeOrigin: false } },
   },
 });

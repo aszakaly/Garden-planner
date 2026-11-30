@@ -11,6 +11,7 @@ import { taskRoutes } from './routes/tasks.ts';
 import { journalRoutes } from './routes/journal.ts';
 import { planYearRoutes } from './routes/planYears.ts';
 import { dataRoutes, type BackupConfig } from './routes/data.ts';
+import { rejectReason } from './requestGuard.ts';
 
 export interface AppOptions {
   db: DB;
@@ -36,6 +37,11 @@ export function buildApp({ db, clientDir, backup, logger = false, info = { versi
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) app.log.error(err);
     return reply.status(status).send({ error: (err as Error).message });
+  });
+
+  app.addHook('onRequest', async (req, reply) => {
+    const reason = rejectReason(req.method, req.headers.host, req.headers.origin);
+    if (reason) return reply.status(403).send({ error: reason });
   });
 
   app.register(
