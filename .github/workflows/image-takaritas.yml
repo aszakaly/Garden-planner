@@ -1,0 +1,67 @@
+# A GHCR-ben gyűlő régi image-ek heti takarítása (ghcr.io/aszakaly/garden-planner).
+# - Az ag-<ágnév> próba-image-ek közül csak a még létező ágaké marad meg.
+# - A kiadásokból (X.Y.Z) a két legújabb marad: az aktuális és egy visszaálláshoz.
+# - A címke nélküli maradékokat törli; a megtartott image-ek részeit (platform-image,
+#   attesztáció) a dataaxiom/ghcr-cleanup-action felismeri és megtartja.
+# Kézi indításkor alapból próbafuttatás: csak naplózza, mit törölne.
+
+name: Image-takarítás
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'   # hétfőnként 04:00 UTC
+  push:   # IDEIGLENES próba
+    branches: [ghcr-takaritas]
+  workflow_dispatch:
+    inputs:
+      proba:
+        description: 'Próbafuttatás (semmit nem töröl)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: image-takaritas
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  takaritas:
+    runs-on: ubuntu-latest
+    env:
+      # Ütemezett futásnál nincs bemenet, ott élesen töröl
+      PROBA: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.proba) }}
+    steps:
+      - name: A meglévő ágak címkéi
+        id: agak
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Ugyanaz a névképzés, mint az image.yml-ben (ag-<ágnév>), a pontok regexhez escape-elve
+          minta="$(gh api --paginate "repos/$GITHUB_REPOSITORY/branches" --jq '.[].name' \
+            | while read -r ag; do
+                printf '%s' "$ag" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-' | sed 's/-*$//; s/\./\\./g'
+                echo
+              done | paste -sd '|' -)"
+          test -n "$minta"
+          echo "Megtartott próba-címkék: ^ag-($minta)\$"
+          echo "minta=^ag-($minta)\$" >> "$GITHUB_OUTPUT"
+
+      - name: A törölt ágak próba-image-ei
+        uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          use-regex: true
+          delete-tags: '^ag-'
+          exclude-tags: ${{ steps.agak.outputs.minta }}
+          dry-run: ${{ env.PROBA }}
+
+      - name: Régi kiadások és címke nélküli maradékok
+        uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          use-regex: true
+          delete-tags: '^\d+\.\d+\.\d+$'
+          keep-n-tagged: 2
+          delete-untagged: true
+          validate: true
+          dry-run: ${{ env.PROBA }}
