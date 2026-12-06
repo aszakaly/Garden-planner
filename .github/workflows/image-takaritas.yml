@@ -1,0 +1,77 @@
+# A GHCR-ben gyűlő régi image-ek heti takarítása (ghcr.io/aszakaly/garden-planner).
+# - Az ag-<ágnév> próba-image-ek közül csak a még létező ágaké marad meg.
+#   Egy összevont és törölt ág próba-image-e akkor is törlődik, ha a teszt példány még azon fut.
+# - A kiadásokból (X.Y.Z) a három legújabb marad: az aktuális, egy visszaálláshoz, és tartalék
+#   arra az esetre, ha a teszten már egy újabb kiadás fut, mint élesen.
+# - A legalább egy órás címke nélküli maradékokat törli (a fiatalabb egy épp feltöltődő image része
+#   lehet); a megtartott image-ek részeit (platform-image, attesztáció) a dataaxiom/ghcr-cleanup-action
+#   felismeri és megtartja.
+# Kézi indításkor alapból próbafuttatás: csak naplózza, mit törölne.
+
+name: Image-takarítás
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'   # hétfőnként 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      proba:
+        description: 'Próbafuttatás (semmit nem töröl)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: image-takaritas
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  takaritas:
+    runs-on: ubuntu-latest
+    env:
+      # Ütemezett futásnál nincs bemenet, ott élesen töröl
+      PROBA: ${{ github.event_name == 'workflow_dispatch' && inputs.proba }}
+    steps:
+      - name: A meglévő ágak címkéi
+        id: agak
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Ugyanaz a névképzés, mint az image.yml-ben (ag-<ágnév>), a pontok regexhez escape-elve
+          minta="$(gh api --paginate "repos/$GITHUB_REPOSITORY/branches" --jq '.[].name' \
+            | while read -r ag; do
+                printf '%s' "$ag" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-' | sed 's/-*$//; s/\./\\./g'
+                echo
+              done | paste -sd '|' -)"
+          test -n "$minta"
+          echo "Megtartott próba-címkék: ^ag-($minta)\$"
+          echo "minta=^ag-($minta)\$" >> "$GITHUB_OUTPUT"
+
+      - name: A törölt ágak próba-image-ei
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: garden-planner
+          use-regex: true
+          delete-tags: '^ag-.*$'
+          exclude-tags: ${{ steps.agak.outputs.minta }}
+          dry-run: ${{ env.PROBA }}
+
+      - name: Régi kiadások
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: garden-planner
+          use-regex: true
+          delete-tags: '^\d+\.\d+\.\d+$'
+          keep-n-tagged: 3
+          dry-run: ${{ env.PROBA }}
+
+      - name: Címke nélküli maradékok
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: garden-planner
+          delete-untagged: true
+          older-than: 1 hour
+          validate: true
+          dry-run: ${{ env.PROBA }}
