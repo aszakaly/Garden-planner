@@ -13,8 +13,6 @@ name: Image-takarítás
 on:
   schedule:
     - cron: '0 4 * * 1'   # hétfőnként 04:00 UTC
-  push:   # IDEIGLENES próba
-    branches: [ghcr-takaritas]
   workflow_dispatch:
     inputs:
       proba:
@@ -34,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Ütemezett futásnál nincs bemenet, ott élesen töröl
-      PROBA: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.proba) }}
+      PROBA: ${{ github.event_name == 'workflow_dispatch' && inputs.proba }}
     steps:
       - name: A meglévő ágak címkéi
         id: agak
