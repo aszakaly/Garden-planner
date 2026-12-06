@@ -51,14 +51,16 @@ jobs:
       - name: A törölt ágak próba-image-ei
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
+          package: garden-planner
           use-regex: true
-          delete-tags: '^ag-'
+          delete-tags: '^ag-.*$'
           exclude-tags: ${{ steps.agak.outputs.minta }}
           dry-run: ${{ env.PROBA }}
 
       - name: Régi kiadások és címke nélküli maradékok
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
+          package: garden-planner
           use-regex: true
           delete-tags: '^\d+\.\d+\.\d+$'
           keep-n-tagged: 2
