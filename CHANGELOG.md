@@ -5,7 +5,7 @@ A felületen látható változások, a legújabb elöl. A részletes fejlesztés
 ## 2026-12-11 – Munkalap: három javítás
 
 - **A sáv tervezési adatai a fajta betöltéséig nem szerkeszthetők:** addig a fajta, a vetőmag, az időszak és a dátumok szürkék. Korábban az ilyenkor végzett módosítás a fajta sortávját és tenyészidejét a növényére cserélte.
-- **Napváltáskor a dátum nélküli ültetés kijelölve marad**, így a panelen a dátuma megadható.
+- **Napváltáskor az elhelyezésre váró (dátum vagy hely nélküli) ültetés kijelölve marad**, így a panelen a dátuma vagy a helye megadható.
 - **A keresőből beszúrt új sáv ugyanolyan széles, mint a javaslatból beszúrt:** a növény alapszélességét kapja (kb. 60 cm-nyi sor), nem csak egy sort.
 
 ## 2026-11-30 – Védelem idegen weboldalak ellen

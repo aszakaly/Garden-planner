@@ -412,12 +412,14 @@ export function useBedWorkspace(bed: Bed, year: number) {
       if (cur.kind === 'gap') return NONE;
       // az elő- és utóvetemény a sáv idejéhez igazodik, nem a naphoz
       if (cur.kind !== 'strip' && cur.kind !== 'replace') return cur;
-      // a kijelölt sáv marad, ha az új napon is az ágyásban áll; a dátum nélküli (elhelyezésre váró)
-      // ültetés egyik napon sem áll ott, így az is marad, hogy a dátuma megadható legyen
+      // a kijelölt sáv marad, ha az új napon is az ágyásban áll; az elhelyezésre váró (dátum vagy hely
+      // nélküli) ültetés egyik napon sem látszik az ágyásképen, így az is marad, hogy a dátuma vagy a
+      // helye megadható legyen
       const p = byId.get(cur.id);
       if (!p) return NONE;
       const period = occupancyPeriod(p);
-      return !period || (period.start <= d && d < period.end) ? cur : NONE;
+      if (!period || !placementOf(p, bed)) return cur;
+      return period.start <= d && d < period.end ? cur : NONE;
     });
   };
 
