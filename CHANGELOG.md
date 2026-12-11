@@ -2,6 +2,12 @@
 
 A felületen látható változások, a legújabb elöl. A részletes fejlesztési előzmény a git logban van, a tervezési döntések a [design dokumentumban](docs/specs/2026-09-30-kerttervezo-design.md).
 
+## 2026-12-11 – Munkalap: három javítás
+
+- **A sáv tervezési adatai a fajta betöltéséig nem szerkeszthetők:** addig a fajta, a vetőmag, az időszak és a dátumok szürkék. Korábban az ilyenkor végzett módosítás a fajta sortávját és tenyészidejét a növényére cserélte.
+- **Napváltáskor a dátum nélküli ültetés kijelölve marad**, így a panelen a dátuma megadható.
+- **A keresőből beszúrt új sáv ugyanolyan széles, mint a javaslatból beszúrt:** a növény alapszélességét kapja (kb. 60 cm-nyi sor), nem csak egy sort.
+
 ## 2026-11-30 – Védelem idegen weboldalak ellen
 
 - **A Kerttervező csak otthoni hálózati címen nyílik meg:** IP-címmel, a `.local`, `.lan`, `.home` végű vagy pont nélküli géppel. Más néven „Ismeretlen címre érkezett kérés” üzenet jelenik meg; további nevek a `KERT_HOSTS` környezeti változóval engedélyezhetők.
