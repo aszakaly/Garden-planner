@@ -513,10 +513,34 @@ export function useBedWorkspace(bed: Bed, year: number) {
   };
 
   /** Bármelyik növény felvétele (a keresőből, ha a javaslatok között nincs): az új sáv szabálya szerint. */
-  const addPlant = (plantId: number, after?: number | null) => {
+  const addPlant = (plantId: number) => {
     if (!draft) return;
     const item = newFor(plantId, draft.nextId);
-    if (item) insert(item, { after });
+    if (item) insert(item);
+    else setNotice(PLANTS_LOADING);
+  };
+
+  /**
+   * Beszúrás szabad hely nélkül: a növény alapszélességével (kb. 60 cm-nyi sor), hely nélkül; a többi
+   * sor arányosan enged. A javaslatból és a keresőből beszúrt sáv így egyforma széles.
+   */
+  const asInserted = (item: PlantingListItem): PlantingListItem => {
+    const rows = defaultRows(item.row_spacing_cm);
+    return {
+      ...item,
+      rows,
+      axis_span_cm: spanForRows(rows, item.row_spacing_cm),
+      axis_start_cm: null,
+      cross_start_cm: null,
+      cross_span_cm: null,
+    };
+  };
+
+  /** A keresőben talált növény beszúrása (szabad hely nélkül), mint a beszúrási javaslatnál. */
+  const insertPlant = (plantId: number, after: number | null) => {
+    if (!draft) return;
+    const item = newFor(plantId, draft.nextId);
+    if (item) insert(asInserted(item), { after });
     else setNotice(PLANTS_LOADING);
   };
 
@@ -535,18 +559,7 @@ export function useBedWorkspace(bed: Bed, year: number) {
   /** Beszúrási javaslat (szabad hely nélkül): a növény alapszélességével, a többi sor arányosan enged. */
   const insertSuggestion = (sg: Suggestion, after: number | null) => {
     if (!draft) return;
-    const rows = defaultRows(sg.plant.row_spacing_cm);
-    insert(
-      {
-        ...fromSuggestion(sg, draft.nextId),
-        rows,
-        axis_span_cm: spanForRows(rows, sg.plant.row_spacing_cm),
-        axis_start_cm: null,
-        cross_start_cm: null,
-        cross_span_cm: null,
-      },
-      { after },
-    );
+    insert(asInserted(fromSuggestion(sg, draft.nextId)), { after });
   };
 
   /** A javaslat felvétele: a helye a teljes időszakára szabad, így más sáv nem mozdul. */
@@ -696,7 +709,7 @@ export function useBedWorkspace(bed: Bed, year: number) {
   const pickPlant = (plantId: number) => {
     if (!request) return;
     if (request.mode === 'replace' && request.strip) changePlant(request.strip.id, plantId);
-    else if (request.mode === 'insert') addPlant(plantId, request.after?.id ?? null);
+    else if (request.mode === 'insert') insertPlant(plantId, request.after?.id ?? null);
     else addPlant(plantId);
   };
 
