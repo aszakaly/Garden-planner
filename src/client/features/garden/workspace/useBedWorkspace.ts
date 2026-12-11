@@ -208,7 +208,17 @@ export function useBedWorkspace(bed: Bed, year: number) {
     if (!session || !synced || session.from !== initial) return;
     if ('id' in selection && !byId.has(selection.id)) setSelection(NONE);
   }, [session, synced, initial, selection, byId]);
-  const strips = useMemo(() => (draft ? stripsAt(draft, bed, year, day) : []), [draft, bed, year, day]);
+  /** A piszkozat pillanatképe egy napon; naponként egyszer számolódik, amíg a piszkozat nem változik */
+  const stripsOn = useMemo(() => {
+    const cache = new Map<string, LayoutStrip[]>();
+    return (d: string): LayoutStrip[] => {
+      if (!draft) return [];
+      let hit = cache.get(d);
+      if (!hit) cache.set(d, (hit = stripsAt(draft, bed, year, d)));
+      return hit;
+    };
+  }, [draft, bed, year]);
+  const strips = useMemo(() => stripsOn(day), [stripsOn, day]);
   const rows = useMemo(() => layoutRows(strips), [strips]);
   const reorderable = rowsReorderable(rows) && !strips.some((x) => x.fixed);
   const placed = useMemo(() => placedInBed(items, bed), [items, bed]);
@@ -306,16 +316,19 @@ export function useBedWorkspace(bed: Bed, year: number) {
     ...g,
     selected: selection.kind === 'gap' && selection.start === g.start && selection.end === g.end,
   }));
-  const previews = Object.fromEntries(
-    LAYOUT_PHASES.map((phase) => [
-      phase,
-      draft ? stripsAt(draft, bed, year, days[phase]).map((x) => ({ placement: x.placement, color: cropColor(byId.get(x.key)?.crop_group_code) })) : [],
-    ]),
-  ) as Record<LayoutPhase, PhasePreview>;
+  const previews = useMemo(
+    () =>
+      Object.fromEntries(
+        LAYOUT_PHASES.map((phase) => [
+          phase,
+          stripsOn(days[phase]).map((x) => ({ placement: x.placement, color: cropColor(byId.get(x.key)?.crop_group_code) })),
+        ]),
+      ) as Record<LayoutPhase, PhasePreview>,
+    [stripsOn, days, byId],
+  );
   /** A napon foglalt terület aránya (0–1) */
   const usage = (d: string) => {
-    if (!draft) return 0;
-    const used = stripsAt(draft, bed, year, d).reduce((sum, x) => sum + x.placement.axis_span_cm * x.placement.cross_span_cm, 0);
+    const used = stripsOn(d).reduce((sum, x) => sum + x.placement.axis_span_cm * x.placement.cross_span_cm, 0);
     return Math.min(1, used / (size.axis * size.cross));
   };
   /** Az év elhelyezésre váró ültetései: nincs helyük vagy dátumuk, így az ágyásképen nem látszanak */
