@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rowsForSpan, type Placement } from '@shared/domain/geometry.ts';
 import { linkedPlantings, splitStrip } from '@shared/domain/layout.ts';
 import { blankPlanting } from '@shared/domain/plantings.ts';
+import type { Suggestion } from '@shared/domain/suggestions.ts';
 import type { Bed, GrowingWindow, PlantListItem, PlantingListItem } from '@shared/types.ts';
 import {
   addItem,
@@ -14,10 +15,12 @@ import {
   isDirty,
   isFixed,
   plantingFor,
+  plantingFromSuggestion,
   pruneSeries,
   removeItem,
   replaceItem,
   replaceWith,
+  seriesMembers,
   setSuccession,
   stripsAt,
   successionOf,
@@ -339,6 +342,30 @@ describe('új sáv', () => {
     // a gyors előzmény másolata sem előzmény (a szerver lezártként mentené)
     expect(copyPlanting({ ...tomato, is_history: true }, -6).is_history).toBe(false);
   });
+
+  it('a javaslatból: a javasolt időzítéssel, fajtával, vetőmaggal és hellyel', () => {
+    const w = win(2, 'helyrevetes', { sow_start: '04-01' });
+    const sg: Suggestion = {
+      plant: lettuce([w]), window: w, method: 'helyrevetes',
+      dates: { sow: '2027-04-12', transplant: '2027-05-01', harvestStart: '2027-06-01', end: '2027-06-20' },
+      period: { start: '2027-04-12', end: '2027-06-20' }, placement: pl(40, 40), rows: 2,
+      variety_id: 3, variety_name: 'Kagylós', seed_stock_id: 9, score: 0, rank: 'ajanlott', reasons: [],
+    };
+    const p = plantingFromSuggestion(sg, { id: -2, year: 2027, bedId: 1, cropGroupCode: 'level', seedVintage: 2026, bed });
+    expect(p).toMatchObject({
+      id: -2, plant_id: 8, variety_id: 3, variety_name: 'Kagylós', seed_stock_id: 9, seed_vintage: 2026, has_seed: true,
+      window_id: 2, method: 'helyrevetes', plan_sow_date: '2027-04-12', plan_harvest_start: '2027-06-01', plan_end_date: '2027-06-20',
+      rows: 2, axis_start_cm: 40, axis_span_cm: 40,
+    });
+    // helyrevetésnél nincs kiültetés; a teljes hosszú helynek nincs keresztiránya
+    expect([p.plan_transplant_date, p.cross_start_cm, p.cross_span_cm]).toEqual([null, null, null]);
+    // vetőmag nélkül az évjárat sem kerül át, a részleges hossz megmarad
+    const partial = plantingFromSuggestion(
+      { ...sg, seed_stock_id: null, placement: pl(40, 40, 50, 100) },
+      { id: -3, year: 2027, bedId: 1, cropGroupCode: 'level', seedVintage: 2026, bed },
+    );
+    expect([partial.seed_vintage, partial.has_seed, partial.cross_start_cm, partial.cross_span_cm]).toEqual([null, false, 50, 100]);
+  });
 });
 
 describe('felvétel és törlés', () => {
@@ -442,6 +469,13 @@ describe('tervezési adatok a panelről', () => {
 describe('újravetés a piszkozatban', () => {
   // a saláta márc. 20. – jún. 5. áll a 0–40 cm-en (a tengely a 80 cm-es szélesség)
   const s3 = { count: 3, interval: 40 };
+
+  it('a sorozat tagjai sorszám szerint; sorozaton kívül csak maga', () => {
+    const d = setSuccession(draft([salad, tomato]), 2, s3, bed);
+    const last = d.items.find((p) => p.series_index === 3)!;
+    expect(seriesMembers(d, last).map((p) => p.series_index)).toEqual([1, 2, 3]);
+    expect(seriesMembers(d, tomato)).toEqual([tomato]);
+  });
 
   it('a tagok eltolt dátumokkal, közös kulccsal; mellé, majd a lekerült fej helyére', () => {
     const d = setSuccession(draft([salad]), 2, s3, bed);
