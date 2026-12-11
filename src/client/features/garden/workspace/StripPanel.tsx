@@ -39,6 +39,7 @@ import ls from '../BedLayout.module.css';
 import s from './Workspace.module.css';
 
 const nf = new Intl.NumberFormat('hu-HU', { maximumFractionDigits: 1 });
+const VARIETIES_LOADING = 'A fajta adatai még töltődnek: próbáld újra egy pillanat múlva.';
 
 /** Léptető; a határon a gomb letiltottnak látszik, de fókuszban marad (mint a sávlistában). */
 function Stepper({
@@ -130,14 +131,20 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
 
   // Tervezési adatok: a közös űrlaplogikával (mint az ültetési lapon)
   const plant = ws.plants.find((x) => x.id === p.plant_id);
-  const varieties = detail?.plant.id === p.plant_id ? detail.varieties : [];
+  // A fajtaadatok (sortáv, tenyészidő, saját időszakok) betöltéséig a terv nem módosítható,
+  // különben a fajta adatai helyett a növényéi kerülnének az ültetésbe
+  const ready = detail?.plant.id === p.plant_id;
+  const varieties = ready ? detail.varieties : [];
   const variety = varieties.find((v) => v.id === p.variety_id) ?? null;
   const windows = windowOptions(plant, variety);
   const window = windows.find((x) => x.w.id === p.window_id)?.w ?? null;
   const crop = plant ? cropOf(plant, variety) : null;
   const form = planOf(p);
   const stocks = seeds.filter((x) => x.variety_id === p.variety_id);
-  const save = (f: PlanFields, v: Variety | null = variety) => ws.editPlanting(withPlan(p, f, { plant, variety: v, seeds }));
+  const save = (f: PlanFields, v: Variety | null = variety) => {
+    if (!ready) ws.setNotice(VARIETIES_LOADING);
+    else ws.editPlanting(withPlan(p, f, { plant, variety: v, seeds }));
+  };
   const edit = (patch: Partial<PlantingListItem>) => ws.editPlanting({ ...p, ...patch });
 
   const chooseVariety = (vid: number | null, created?: Variety) => {
@@ -274,6 +281,7 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
             </FormRow>
             <FormRow label="Fajta">
               <Select
+                disabled={!ready}
                 value={newVariety != null ? NEW_VARIETY : (p.variety_id ?? '')}
                 onChange={(e) => chooseVariety(e.target.value ? Number(e.target.value) : null)}
               >
@@ -315,6 +323,7 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
             {p.variety_id != null && usesSow(form.method) && stocks.length > 0 && (
               <FormRow label="Vetőmag">
                 <Select
+                  disabled={!ready}
                   value={p.seed_stock_id ?? ''}
                   onChange={(e) => save({ ...form, seed_stock_id: e.target.value ? Number(e.target.value) : null })}
                 >
@@ -333,7 +342,7 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
 
           <PanelGroup title="Időszak és módszer">
             <FormRow label="Időszak">
-              <Select value={p.window_id ?? ''} onChange={(e) => chooseWindow(e.target.value ? Number(e.target.value) : null)}>
+              <Select disabled={!ready} value={p.window_id ?? ''} onChange={(e) => chooseWindow(e.target.value ? Number(e.target.value) : null)}>
                 {windows.map(({ w, label }) => (
                   <option key={w.id} value={w.id}>
                     {label}
@@ -344,7 +353,7 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
             </FormRow>
             {!window && (
               <FormRow label="Módszer">
-                <Select value={form.method} onChange={(e) => chooseMethod(e.target.value as PlantingMethod)}>
+                <Select disabled={!ready} value={form.method} onChange={(e) => chooseMethod(e.target.value as PlantingMethod)}>
                   {PLANTING_METHODS.map((m) => (
                     <option key={m} value={m}>
                       {PLANTING_METHOD_LABEL[m]}
@@ -372,22 +381,22 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
           <PanelGroup title="Dátumok">
             {usesSow(form.method) && !p.carried_from_id && (
               <FormRow label={sowLabel(form.method)}>
-                <GuardedDateInput value={form.dates.sow} onChange={(v) => save(withDate(form, 'sow', v, crop, frost))} />
+                <GuardedDateInput disabled={!ready} value={form.dates.sow} onChange={(v) => save(withDate(form, 'sow', v, crop, frost))} />
               </FormRow>
             )}
             {usesTransplant(form.method) && (
               <FormRow label="Kiültetés">
-                <GuardedDateInput value={form.dates.transplant} onChange={(v) => save(withDate(form, 'transplant', v, crop, frost))} />
+                <GuardedDateInput disabled={!ready} value={form.dates.transplant} onChange={(v) => save(withDate(form, 'transplant', v, crop, frost))} />
               </FormRow>
             )}
             <FormRow label="Betakarítás kezdete">
-              <GuardedDateInput value={form.dates.harvestStart} onChange={(v) => save(withDate(form, 'harvestStart', v, crop, frost))} />
+              <GuardedDateInput disabled={!ready} value={form.dates.harvestStart} onChange={(v) => save(withDate(form, 'harvestStart', v, crop, frost))} />
             </FormRow>
             <FormRow label={p.perennial ? 'Terület felszabadul (évelő)' : 'Terület felszabadul'}>
-              <GuardedDateInput value={form.dates.end} onChange={(v) => save(withDate(form, 'end', v, crop, frost))} />
+              <GuardedDateInput disabled={!ready} value={form.dates.end} onChange={(v) => save(withDate(form, 'end', v, crop, frost))} />
             </FormRow>
             {window && (
-              <button type="button" className={s.more} onClick={() => save(withSuggestedDates(form, window, crop, frost))}>
+              <button type="button" className={s.more} disabled={!ready} onClick={() => save(withSuggestedDates(form, window, crop, frost))}>
                 Javasolt dátumok visszaállítása
               </button>
             )}
