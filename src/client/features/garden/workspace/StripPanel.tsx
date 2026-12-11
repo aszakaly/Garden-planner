@@ -101,7 +101,12 @@ function ChainItem({ o, year, onOpen }: { o: PlacedPlanting; year: number; onOpe
  */
 export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
   const p = ws.byId.get(id);
-  const { data: detail, isError: detailFailed, refetch: refetchDetail } = usePlantDetail(p?.plant_id ?? 0);
+  const {
+    data: detail,
+    errorUpdateCount: detailErrors,
+    isFetching: detailFetching,
+    refetch: refetchDetail,
+  } = usePlantDetail(p?.plant_id ?? 0);
   const [newVariety, setNewVariety] = useState<string | null>(null);
   const addVariety = useApiMutation(
     (name: string) => api.post<Variety>(`/plants/${p!.plant_id}/varieties`, { name }),
@@ -135,6 +140,8 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
   // A fajtaadatok (sortáv, tenyészidő, saját időszakok) betöltéséig a terv nem módosítható,
   // különben a fajta adatai helyett a növényéi kerülnének az ültetésbe
   const ready = detail?.plant.id === p.plant_id;
+  // a lekérés már legalább egyszer elbukott (az újrapróbálás alatt is, amíg sikerrel nem jár)
+  const detailFailed = !ready && detailErrors > 0;
   const varieties = ready ? detail.varieties : [];
   const variety = varieties.find((v) => v.id === p.variety_id) ?? null;
   const windows = windowOptions(plant, variety);
@@ -340,12 +347,12 @@ export function StripPanel({ ws, id }: { ws: BedWorkspaceState; id: number }) {
             )}
           </PanelGroup>
           {addVariety.error && <p className={s.error}>{errorMessage(addVariety.error)}</p>}
-          {!ready && detailFailed && (
+          {detailFailed && (
             <div className={`${s.row} ${s.error}`}>
               <span className={s.rowText}>{VARIETIES_FAILED}</span>
               <span className={s.inlineButtons}>
-                <button type="button" onClick={() => void refetchDetail()}>
-                  Újra
+                <button type="button" disabled={detailFetching} onClick={() => void refetchDetail()}>
+                  {detailFetching ? 'Töltés…' : 'Újra'}
                 </button>
               </span>
             </div>
