@@ -146,9 +146,6 @@ function fromPlanting(p: PlantingListItem, bed: BedListItem | undefined): Form {
   };
 }
 
-/** Az űrlap dátumai egy ültetés-szerű objektumként (a foglaltság számításához). */
-const periodOf = (f: Form, perennial = false, carriedFrom: number | null = null) => periodOfPlan(f, perennial, carriedFrom);
-
 function crossOf(f: Form, bed: BedListItem) {
   const { cross } = bedAxes(bed);
   return f.fullCross
@@ -177,13 +174,11 @@ interface Props {
    * a mentés csak a megvalósulást írja, a törlés a Megvalósulás fülön érhető el.
    */
   actualOnly?: boolean;
-  /** Új ültetésnél a „Mi kerülhet ide?” lapon választott javaslat */
-  suggestion?: Suggestion;
 }
 
 type SheetTab = 'terv' | 'teny' | 'naplo';
 
-export function PlantingEditSheet({ open, onClose, planting, bedId, plantId, year, initialTab = 'terv', actualOnly = false, suggestion }: Props) {
+export function PlantingEditSheet({ open, onClose, planting, bedId, plantId, year, initialTab = 'terv', actualOnly = false }: Props) {
   const [form, setForm] = useState<Form>(() => emptyForm(year));
   const [tab, setTab] = useState<SheetTab>(initialTab);
   const [suggesting, setSuggesting] = useState(false);
@@ -247,8 +242,7 @@ export function PlantingEditSheet({ open, onClose, planting, bedId, plantId, yea
     setActual(null);
     let f: Form = { ...emptyForm(year), bed_id: bedId ?? null };
     const plant = plants.find((p) => p.id === plantId);
-    if (suggestion && bedId) f = withSuggestion(f, suggestion, bedId);
-    else if (plant) f = withPlant(f, plant);
+    if (plant) f = withPlant(f, plant);
     setForm(place(f));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, planting?.id, ready, year]);
@@ -268,7 +262,7 @@ export function PlantingEditSheet({ open, onClose, planting, bedId, plantId, yea
   /** Szabad hely keresése, amíg az elhelyezést kézzel nem módosították. */
   function place(f: Form): Form {
     const b = beds.find((x) => x.id === f.bed_id);
-    const period = periodOf(f, plants.find((p) => p.id === f.plant_id)?.perennial, planting?.carried_from_id);
+    const period = periodOfPlan(f, plants.find((p) => p.id === f.plant_id)?.perennial, planting?.carried_from_id);
     if (!f.autoPlace || !b || !period || !f.axis_span_cm) return f;
     const start = firstFreeStart(bedAxes(b).axis, othersIn(f.bed_id), period, f.axis_span_cm, crossOf(f, b));
     return { ...f, axis_start_cm: start ?? 0 };
@@ -355,7 +349,7 @@ export function PlantingEditSheet({ open, onClose, planting, bedId, plantId, yea
 
   // --- Származtatott értékek -------------------------------------------------
 
-  const period = periodOf(form, plant?.perennial, planting?.carried_from_id);
+  const period = periodOfPlan(form, plant?.perennial, planting?.carried_from_id);
   const placement = placementOfForm(form, bed);
   const axes = bed ? bedAxes(bed) : null;
   const occupants = othersIn(form.bed_id);
