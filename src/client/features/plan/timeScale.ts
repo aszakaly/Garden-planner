@@ -21,10 +21,3 @@ export function makeTimeScale(year: number, x0: number, width: number) {
 }
 
 export type TimeScale = ReturnType<typeof makeTimeScale>;
-
-/** A kurzor alapértéke: ma, ha a kiválasztott évben vagyunk, egyébként június közepe. */
-export function defaultCursor(year: number, today = new Date()): string {
-  return today.getFullYear() === year
-    ? `${year}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
-    : `${year}-06-15`;
-}

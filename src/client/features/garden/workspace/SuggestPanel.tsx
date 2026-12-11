@@ -1,5 +1,6 @@
 import { Plus, Search } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { foldText } from '@shared/domain/journal.ts';
 import { endOf } from '@shared/domain/layout.ts';
 import { occupancyPeriod, placementOf } from '@shared/domain/plantings.ts';
 import { capitalize, withArticle } from '@shared/text.ts';
@@ -15,8 +16,6 @@ import s from './Workspace.module.css';
 const nf = new Intl.NumberFormat('hu-HU', { maximumFractionDigits: 1 });
 /** Ennyi javaslat látszik csoportonként, amíg nincs keresés */
 const SHOWN: Record<SuggestionRank, number> = { ajanlott: 6, lehetseges: 4, kerulendo: 0 };
-/** Kis- és nagybetű, valamint ékezet nélküli összevetés a kereséshez */
-const fold = (t: string) => t.toLocaleLowerCase('hu').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 const lower = (t: string) => t.toLocaleLowerCase('hu');
 
 interface Props {
@@ -121,8 +120,8 @@ export function SuggestPanel({ ws, onPreview }: Props) {
     }
   })();
 
-  const q = fold(query.trim());
-  const matches = (n: string) => !q || fold(n).includes(q);
+  const q = foldText(query.trim());
+  const matches = (n: string) => !q || foldText(n).includes(q);
   const shown = (suggestions ?? []).filter((sg) => matches(sg.plant.name_hu));
   const byRank = Map.groupBy(shown, (x) => x.rank);
   const suggested = new Set((suggestions ?? []).map((sg) => sg.plant.id));

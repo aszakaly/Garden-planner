@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { LAYOUT_PHASES, type LayoutPhase } from '@shared/labels.ts';
 import { relationOf } from '@shared/domain/companions.ts';
-import { bedAxes, findClashes, placementsOverlap, spanForRows, type Period } from '@shared/domain/geometry.ts';
-import { diffDays, maxISO } from '@shared/domain/isoDate.ts';
+import { bedAxes, findClashes, spanForRows } from '@shared/domain/geometry.ts';
+import { maxISO } from '@shared/domain/isoDate.ts';
 import {
   boundaries as stripBoundaries,
   clashFixes,
@@ -34,7 +34,7 @@ import {
   type PlantingIssue,
 } from '@shared/domain/plantingChecks.ts';
 import { occupancyPeriod, placementOf } from '@shared/domain/plantings.ts';
-import type { Suggestion, SuggestionTarget } from '@shared/domain/suggestions.ts';
+import type { Suggestion } from '@shared/domain/suggestions.ts';
 import { DEFAULT_SETTINGS } from '@shared/settings.ts';
 import type { PlantingBatchInput } from '@shared/schemas.ts';
 import type { Bed, PlantingListItem } from '@shared/types.ts';
@@ -43,8 +43,7 @@ import { cropColor } from '../../../lib/cropColors.ts';
 import { errorMessage } from '../../../lib/errors.ts';
 import { todayISO } from '../../../lib/format.ts';
 import { qk, useApiMutation, useCropGroups, usePlantings, usePlants, useSeeds, useSettings } from '../../../lib/queries.ts';
-import { defaultRows } from '../../plan/plantingForm.ts';
-import { placedInBed, plantingTitle, type PlacedPlanting } from '../../plan/plantingView.ts';
+import { placedInBed, plantingTitle } from '../../plan/plantingView.ts';
 import { useChecksContext } from '../../plan/useChecks.ts';
 import type { CanvasBoundary, CanvasGap, CanvasStrip } from '../LayoutCanvas.tsx';
 import type { PhasePreview } from '../LayoutPhasePicker.tsx';
@@ -72,48 +71,16 @@ import {
   type LayoutDraft,
   type Succession,
 } from '../layoutDraft.ts';
+import {
+  asInserted,
+  NONE,
+  placeChain,
+  selectionOnDay,
+  suggestRequest,
+  type Selection,
+  type SuggestRequest,
+} from './workspaceLogic.ts';
 
-/** Mire vonatkozik a panel. */
-export type Selection =
-  | { kind: 'none' }
-  /** A napon szabad szakasz a tengely mentén: javaslat oda */
-  | { kind: 'gap'; start: number; end: number }
-  /** Új sáv („+ Új sáv”): szabad hely híján az `after` sáv (ennek híján az utolsó sor) mellé kerül */
-  | { kind: 'new'; after: number | null }
-  | { kind: 'strip'; id: number }
-  /** Javaslat a sáv helyére: előtte (elővetemény), utána, vagy helyette */
-  | { kind: 'before' | 'after' | 'replace'; id: number };
-
-/** A javaslatlista fajtája: szabad hely, új sáv (szabad hellyel vagy beszúrással), a sáv előtt, után, helyette. */
-export type SuggestMode = 'gap' | 'new' | 'insert' | 'before' | 'after' | 'replace';
-
-/** A panel javaslatlistájának kérése: a javaslatmotor célja és az ellenőrzések, amelyekkel számol. */
-export interface SuggestRequest {
-  mode: SuggestMode;
-  /** A motor célja (az ágyás, az év és a mai nap nélkül); null: sehogy sincs hely */
-  target: Omit<SuggestionTarget, 'bed' | 'year' | 'today'> | null;
-  /** Beszúrásnál a helycsinálás utáni kiosztással */
-  ctx: ChecksContext;
-  /** A sáv, amelynek a helyére (elé, után, helyette) a javaslat szól */
-  strip?: PlantingListItem;
-  /** Beszúrásnál ez után kerül az új sor (null: a végére) */
-  after?: PlantingListItem | null;
-}
-
-/** „Ezen a helyen [év]”: a sáv helyén előtte és utána álló ültetések és a szabad idő. */
-export interface PlaceChain {
-  own: PlacedPlanting;
-  before: PlacedPlanting[];
-  after: PlacedPlanting[];
-  freeBefore: Period | null;
-  freeAfter: Period | null;
-}
-
-const NONE: Selection = { kind: 'none' };
-/** A beszúrási javaslat névleges szélessége (a szomszédok megállapításához; a valódi a növényé) */
-const NOMINAL_CM = 30;
-/** Ennyi szabad nap alatt nem kínál elő- vagy utóveteményt */
-const MIN_FREE_DAYS = 14;
 const nf = new Intl.NumberFormat('hu-HU', { maximumFractionDigits: 1 });
 export const NO_ROOM = 'Nincs hely az új sávnak: keskeníts egy sávot, vagy válassz másik napot.';
 const PLANTS_LOADING = 'A növények adatai még töltődnek: próbáld újra egy pillanat múlva.';
@@ -208,7 +175,17 @@ export function useBedWorkspace(bed: Bed, year: number) {
     if (!session || !synced || session.from !== initial) return;
     if ('id' in selection && !byId.has(selection.id)) setSelection(NONE);
   }, [session, synced, initial, selection, byId]);
-  const strips = useMemo(() => (draft ? stripsAt(draft, bed, year, day) : []), [draft, bed, year, day]);
+  /** A piszkozat pillanatképe egy napon; naponként egyszer számolódik, amíg a piszkozat nem változik */
+  const stripsOn = useMemo(() => {
+    const cache = new Map<string, LayoutStrip[]>();
+    return (d: string): LayoutStrip[] => {
+      if (!draft) return [];
+      let hit = cache.get(d);
+      if (!hit) cache.set(d, (hit = stripsAt(draft, bed, year, d)));
+      return hit;
+    };
+  }, [draft, bed, year]);
+  const strips = useMemo(() => stripsOn(day), [stripsOn, day]);
   const rows = useMemo(() => layoutRows(strips), [strips]);
   const reorderable = rowsReorderable(rows) && !strips.some((x) => x.fixed);
   const placed = useMemo(() => placedInBed(items, bed), [items, bed]);
@@ -306,96 +283,31 @@ export function useBedWorkspace(bed: Bed, year: number) {
     ...g,
     selected: selection.kind === 'gap' && selection.start === g.start && selection.end === g.end,
   }));
-  const previews = Object.fromEntries(
-    LAYOUT_PHASES.map((phase) => [
-      phase,
-      draft ? stripsAt(draft, bed, year, days[phase]).map((x) => ({ placement: x.placement, color: cropColor(byId.get(x.key)?.crop_group_code) })) : [],
-    ]),
-  ) as Record<LayoutPhase, PhasePreview>;
+  const previews = useMemo(
+    () =>
+      Object.fromEntries(
+        LAYOUT_PHASES.map((phase) => [
+          phase,
+          stripsOn(days[phase]).map((x) => ({ placement: x.placement, color: cropColor(byId.get(x.key)?.crop_group_code) })),
+        ]),
+      ) as Record<LayoutPhase, PhasePreview>,
+    [stripsOn, days, byId],
+  );
   /** A napon foglalt terület aránya (0–1) */
   const usage = (d: string) => {
-    if (!draft) return 0;
-    const used = stripsAt(draft, bed, year, d).reduce((sum, x) => sum + x.placement.axis_span_cm * x.placement.cross_span_cm, 0);
+    const used = stripsOn(d).reduce((sum, x) => sum + x.placement.axis_span_cm * x.placement.cross_span_cm, 0);
     return Math.min(1, used / (size.axis * size.cross));
   };
   /** Az év elhelyezésre váró ültetései: nincs helyük vagy dátumuk, így az ágyásképen nem látszanak */
   const unplaced = items.filter((p) => p.year === year && p.status !== 'elmaradt' && !placed.some((o) => o.id === p.id));
 
-  /** „Ezen a helyen [év]”: ami a sáv helyén előtte és utána áll, és a szabad idő közvetlenül előtte és utána. */
-  const placeChain = (id: number): PlaceChain | null => {
-    const own = placed.find((o) => o.id === id);
-    if (!own) return null;
-    const yearStart = `${year}-01-01`;
-    const yearEnd = `${year + 1}-01-01`;
-    const same = placed.filter(
-      (o) => o.id !== id && placementsOverlap(o.placement, own.placement) && o.period.start < yearEnd && o.period.end > yearStart,
-    );
-    const byStartDay = (a: PlacedPlanting, b: PlacedPlanting) => a.period.start.localeCompare(b.period.start);
-    const before = same.filter((o) => o.period.end <= own.period.start).sort(byStartDay);
-    const after = same.filter((o) => o.period.start >= own.period.end).sort(byStartDay);
-    const from = before.reduce((d, o) => maxISO(d, o.period.end), yearStart);
-    const to = after[0]?.period.start ?? yearEnd;
-    const roomy = (a: string, b: string) => a < b && diffDays(a, b) >= MIN_FREE_DAYS;
-    return {
-      own,
-      before,
-      after,
-      freeBefore: own.period.start > yearStart && roomy(from, own.period.start) ? { start: from, end: own.period.start } : null,
-      freeAfter: own.period.end < yearEnd && roomy(own.period.end, to) ? { start: own.period.end, end: to } : null,
-    };
-  };
+  const placeChainOf = (id: number) => placeChain(id, placed, year);
 
   // A panel javaslatlistájának kérése a kijelölésből
-  const request: SuggestRequest | null = useMemo(() => {
-    if (!ctx || !draft) return null;
-    const from = `${year}-01-01`;
-    const around = (id: number) => {
-      const p = byId.get(id);
-      const pl = p && placementOf(p, bed);
-      const period = p && occupancyPeriod(p);
-      if (!p || !pl || !period) return null;
-      const cross = isFullLength(pl, size.cross) ? null : { start: pl.cross_start_cm, span: pl.cross_span_cm };
-      return { p, period, base: { strip: { start: pl.axis_start_cm, span: pl.axis_span_cm }, cross, fill: true, whole: true } };
-    };
-    switch (selection.kind) {
-      case 'gap':
-        return {
-          mode: 'gap',
-          ctx,
-          target: { strip: { start: selection.start, span: selection.end - selection.start }, cross: null, from, day, fill: false },
-        };
-      case 'new': {
-        if (gaps.length) return { mode: 'new', ctx, target: { strip: null, cross: null, from, day, fill: false } };
-        // Szabad hely nélkül: a kijelölt (ennek híján az utolsó) sor után, a többi sor arányos engedésével
-        const after = selection.after != null && strips.some((x) => x.key === selection.after) ? selection.after : null;
-        const res = insertPlacement({ size, span: NOMINAL_CM, period: null, on: day, occupants: placed, strips, selected: after });
-        const afterItem = after != null ? byId.get(after) : rows.length ? byId.get(rows[rows.length - 1]!.keys[0]!) : null;
-        if (!res) return { mode: 'insert', ctx, target: null, after: afterItem ?? null };
-        const moved = res.strips ? applyStrips(draft, res.strips, bed) : draft;
-        const insertCtx = { ...ctx, all: [...ctx.all.filter((p) => !byId.has(p.id)), ...moved.items] };
-        return {
-          mode: 'insert',
-          ctx: insertCtx,
-          target: { strip: null, cross: null, from, day, place: res.placement },
-          after: afterItem ?? null,
-        };
-      }
-      case 'before': {
-        const a = around(selection.id);
-        return a && { mode: 'before', ctx, strip: a.p, target: { ...a.base, from, until: a.period.start } };
-      }
-      case 'after': {
-        const a = around(selection.id);
-        return a && { mode: 'after', ctx, strip: a.p, target: { ...a.base, from: maxISO(from, a.period.end) } };
-      }
-      case 'replace': {
-        const a = around(selection.id);
-        return a && { mode: 'replace', ctx, strip: a.p, target: { ...a.base, from, day, excludeId: a.p.id } };
-      }
-      default:
-        return null;
-    }
-  }, [ctx, draft, year, day, selection, byId, bed, size, gaps, strips, rows, placed]);
+  const request: SuggestRequest | null = useMemo(
+    () => (ctx && draft ? suggestRequest({ selection, ctx, draft, bed, year, day, size, byId, gaps, strips, rows, placed }) : null),
+    [ctx, draft, year, day, selection, byId, bed, size, gaps, strips, rows, placed],
+  );
 
   // --- Kijelölés és nap ----------------------------------------------------------------
 
@@ -408,19 +320,7 @@ export function useBedWorkspace(bed: Bed, year: number) {
   const setDay = (d: string) => {
     setDayState(d);
     setNotice(null);
-    setSelection((cur) => {
-      if (cur.kind === 'gap') return NONE;
-      // az elő- és utóvetemény a sáv idejéhez igazodik, nem a naphoz
-      if (cur.kind !== 'strip' && cur.kind !== 'replace') return cur;
-      // a kijelölt sáv marad, ha az új napon is az ágyásban áll; az elhelyezésre váró (dátum vagy hely
-      // nélküli) ültetés egyik napon sem látszik az ágyásképen, így az is marad, hogy a dátuma vagy a
-      // helye megadható legyen
-      const p = byId.get(cur.id);
-      if (!p) return NONE;
-      const period = occupancyPeriod(p);
-      if (!period || !placementOf(p, bed)) return cur;
-      return period.start <= d && d < period.end ? cur : NONE;
-    });
+    setSelection((cur) => selectionOnDay(cur, d, byId, bed));
   };
 
   const selectStrip = (id: number | null) => {
@@ -520,22 +420,6 @@ export function useBedWorkspace(bed: Bed, year: number) {
     const item = newFor(plantId, draft.nextId);
     if (item) insert(item);
     else setNotice(PLANTS_LOADING);
-  };
-
-  /**
-   * Beszúrás szabad hely nélkül: a növény alapszélességével (kb. 60 cm-nyi sor), hely nélkül; a többi
-   * sor arányosan enged. A javaslatból és a keresőből beszúrt sáv így egyforma széles.
-   */
-  const asInserted = (item: PlantingListItem): PlantingListItem => {
-    const rows = defaultRows(item.row_spacing_cm);
-    return {
-      ...item,
-      rows,
-      axis_span_cm: spanForRows(rows, item.row_spacing_cm),
-      axis_start_cm: null,
-      cross_start_cm: null,
-      cross_span_cm: null,
-    };
   };
 
   /** A keresőben talált növény beszúrása (szabad hely nélkül), mint a beszúrási javaslatnál. */
@@ -829,7 +713,7 @@ export function useBedWorkspace(bed: Bed, year: number) {
     previews,
     usage,
     unplaced,
-    placeChain,
+    placeChain: placeChainOf,
     request,
     /** A piszkozatban indított újravetés beállítása a fejből */
     succession: (id: number) => (draft ? successionOf(draft, id) : null),

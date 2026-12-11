@@ -35,6 +35,9 @@
 .selected {
   font-weight: 600;
 }
+.option:disabled {
+  color: var(--label-3);
+}
 
 .small .option {
   min-height: 24px;

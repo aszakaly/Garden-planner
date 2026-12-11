@@ -6,10 +6,11 @@ interface Props<T extends string | number> {
   onChange: (value: T) => void;
   label?: string;
   size?: 'regular' | 'small';
+  disabled?: boolean;
 }
 
 /** Szegmentált vezérlő (UISegmentedControl). */
-export function SegmentedControl<T extends string | number>({ value, options, onChange, label, size = 'regular' }: Props<T>) {
+export function SegmentedControl<T extends string | number>({ value, options, onChange, label, size = 'regular', disabled }: Props<T>) {
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   return (
     <div
@@ -25,6 +26,7 @@ export function SegmentedControl<T extends string | number>({ value, options, on
           type="button"
           role="radio"
           aria-checked={o.value === value}
+          disabled={disabled}
           className={`${s.option} ${o.value === value ? s.selected : ''}`}
           onClick={() => onChange(o.value)}
         >

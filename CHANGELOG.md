@@ -2,6 +2,11 @@
 
 A felületen látható változások, a legújabb elöl. A részletes fejlesztési előzmény a git logban van, a tervezési döntések a [design dokumentumban](docs/specs/2026-09-30-kerttervezo-design.md).
 
+## 2026-12-11 – Munkalap: kódtisztítás
+
+- **Ha a fajta adatai nem töltődnek be**, a sáv panelén hibaüzenet és *Újra* gomb jelenik meg (eddig „még töltődnek” állt ott).
+- **Betöltés közben a palánta-kapcsoló és a „Javasolt dátumok visszaállítása” is szürke**, mint a többi tervmező.
+
 ## 2026-12-11 – Munkalap: három javítás
 
 - **A sáv tervezési adatai a fajta betöltéséig nem szerkeszthetők:** addig a fajta, a vetőmag, az időszak és a dátumok szürkék. Korábban az ilyenkor végzett módosítás a fajta sortávját és tenyészidejét a növényére cserélte.
